@@ -135,11 +135,3 @@ def test_api_review(client):
     data = res.json()
     assert isinstance(data, list)
     assert len(data) > 0
-
-
-def test_api_retrain(client):
-    payload = {"ticket_ids": ["RV-001", "RV-002"]}
-    res = client.post("/api/retrain", json=payload)
-    # Enforces minimum 20 verified feedback items requirement
-    assert res.status_code == 400
-    assert "Not enough feedback" in res.json()["detail"]

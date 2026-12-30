@@ -3,7 +3,8 @@ Human-in-the-loop review queue and retraining routes.
 """
 from datetime import datetime, timezone
 from typing import List, Optional
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from app.core.auth import require_admin
 from app.core.database import add_review_item, get_db_connection, get_review_items
 from app.schemas import AddReviewItemRequest, RetrainRequest, RetrainResult, ReviewItemSchema
 from app.services.retrain import execute_production_retrain
@@ -33,6 +34,6 @@ def add_review_queue_item(body: AddReviewItemRequest):
     return {"status": "added" if added else "exists", "id": review_id}
 
 
-@router.post("/api/retrain", response_model=RetrainResult)
+@router.post("/api/retrain", response_model=RetrainResult, dependencies=[Depends(require_admin)])
 def trigger_retrain(body: Optional[RetrainRequest] = None):
     return execute_production_retrain()
