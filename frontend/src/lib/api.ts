@@ -83,6 +83,7 @@ function isNetworkError(err: unknown): boolean {
 }
 
 const MODEL_TEST_OFFLINE = 'Model test unavailable: the backend is offline.';
+const FEEDBACK_OFFLINE = 'Correction not saved: the backend is offline.';
 const RETRAIN_OFFLINE = 'Retraining unavailable: the backend is offline.';
 
 /* ── helpers ── */
@@ -217,11 +218,9 @@ export async function predictWithModel(model: string, text: string): Promise<Mod
   }
 }
 
+/** Never simulated: the page must not say a correction was recorded when it was not. */
 export async function submitFeedback(payload: FeedbackPayload): Promise<{ status: string }> {
-  if (USE_MOCK) {
-    await delay(200);
-    return { status: 'ok' };
-  }
+  if (USE_MOCK) throw new Error(FEEDBACK_OFFLINE);
   try {
     const res = await request<{ status: string }>('/api/feedback', {
       method: 'POST',
@@ -232,9 +231,7 @@ export async function submitFeedback(payload: FeedbackPayload): Promise<{ status
   } catch (err) {
     if (isNetworkError(err)) {
       setApiMode('mock-fallback');
-      console.warn(`[TicketIQ API] Backend unreachable. Simulated feedback received.`);
-      await delay(200);
-      return { status: 'ok' };
+      throw new Error(FEEDBACK_OFFLINE, { cause: err });
     }
     throw err;
   }

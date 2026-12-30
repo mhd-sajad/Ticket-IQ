@@ -205,21 +205,22 @@ function PipelineStepper({ pipeline }: { pipeline: PredictionResponse['pipeline'
 /* ─── Feedback bar ─── */
 function FeedbackBar({ result }: { result: PredictionResponse }) {
   const [state, setState] = useState<'idle' | 'correct' | 'form' | 'submitting' | 'submitted'>('idle');
+  const [error, setError] = useState<string | null>(null);
   const [corrCat, setCorrCat] = useState(result.category);
   const [corrUrg, setCorrUrg] = useState(result.urgency);
 
   const handleSubmit = async () => {
     setState('submitting');
+    setError(null);
     try {
       await submitFeedback({
         ticket_id: result.ticket_id,
-        text: result.pipeline.raw,
-        predicted_category: result.category,
-        correct_category: corrCat,
-        correct_urgency: corrUrg,
+        actual_category: corrCat,
+        actual_urgency: corrUrg,
       });
       setState('submitted');
-    } catch {
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'The correction was not saved.');
       setState('form');
     }
   };
@@ -291,6 +292,7 @@ function FeedbackBar({ result }: { result: PredictionResponse }) {
               </select>
             </div>
           </div>
+          {error && <p role="alert" className="font-body text-sm text-[#ff8c42]">{error}</p>}
           <div className="flex justify-end gap-2 pt-2">
             <button
               onClick={() => setState('idle')}

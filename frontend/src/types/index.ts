@@ -142,10 +142,8 @@ export interface ModelPredictResponse {
 // ─── Feedback ──────────────────────────────
 export interface FeedbackPayload {
   ticket_id: string;
-  text: string;
-  predicted_category: string;
-  correct_category: string;
-  correct_urgency: string;
+  actual_category: string;
+  actual_urgency: string;
 }
 
 // ─── Review Queue ──────────────────────────
