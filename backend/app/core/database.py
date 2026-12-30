@@ -7,7 +7,8 @@ Manages:
 """
 import json
 import sqlite3
-from typing import Dict, List, Optional
+import uuid
+from typing import Dict, List, Optional, Tuple
 import pandas as pd
 
 from app.core.config import DB_PATH, SEED_CSV_PATH, DATA_DIR
@@ -131,6 +132,26 @@ def init_db():
     conn.close()
 
 
+def add_review_item(
+    conn: sqlite3.Connection, ticket_id: str, text: str, category: str, urgency: str,
+    confidence: float, created_at: str,
+) -> Tuple[str, bool]:
+    """Queue a ticket for review once. Returns (review id, True if it was newly added)."""
+    review_id = f"RV-{uuid.uuid4().hex[:12].upper()}"
+    cursor = conn.execute("""
+    INSERT INTO review_queue (
+        id, ticket_id, text, predicted_category, predicted_urgency,
+        corrected_category, corrected_urgency, status, confidence, created_at
+    )
+    SELECT ?, ?, ?, ?, ?, NULL, NULL, 'pending', ?, ?
+    WHERE NOT EXISTS (SELECT 1 FROM review_queue WHERE ticket_id = ?);
+    """, (review_id, ticket_id, text, category, urgency, confidence, created_at, ticket_id))
+    if cursor.rowcount == 1:
+        return review_id, True
+    row = conn.execute("SELECT id FROM review_queue WHERE ticket_id = ?;", (ticket_id,)).fetchone()
+    return row["id"], False
+
+
 def insert_ticket(ticket_data: Dict[str, any]):
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -156,23 +177,15 @@ def insert_ticket(ticket_data: Dict[str, any]):
     # If low confidence (< 0.60), flag for review queue
     min_conf = min(ticket_data["category_confidence"], ticket_data["urgency_confidence"])
     if min_conf < 0.60:
-        cursor.execute("""
-        INSERT OR IGNORE INTO review_queue (
-            id, ticket_id, text, predicted_category, predicted_urgency,
-            corrected_category, corrected_urgency, status, confidence, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-        """, (
-            f"RV-{ticket_data['id'][-4:]}",
-            ticket_data["id"],
-            ticket_data["text"],
-            ticket_data["category"],
-            ticket_data["urgency"],
-            None,
-            None,
-            "pending",
-            min_conf,
-            ticket_data["created_at"],
-        ))
+        add_review_item(
+            conn,
+            ticket_id=ticket_data["id"],
+            text=ticket_data["text"],
+            category=ticket_data["category"],
+            urgency=ticket_data["urgency"],
+            confidence=min_conf,
+            created_at=ticket_data["created_at"],
+        )
 
     conn.commit()
     conn.close()
