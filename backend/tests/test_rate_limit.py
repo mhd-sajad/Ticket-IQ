@@ -4,7 +4,7 @@ Rate limits must really apply, and must not be avoidable by faking a header.
 import pytest
 from fastapi.routing import APIRoute
 
-from app.core.config import RATE_LIMIT_DEFAULT, RATE_LIMIT_PREDICT
+from app.core.config import RATE_LIMIT_DEFAULT, RATE_LIMIT_PREDICT, ROOT_DIR
 from app.main import app
 
 DEFAULT = int(RATE_LIMIT_DEFAULT.split("/")[0])
@@ -68,3 +68,9 @@ def test_ipv6_clients_are_grouped_by_64_prefix(client, monkeypatch):
 
     assert get("2001:db8::ffff") == 429
     assert get("2001:db8:0:1::1") == 200
+
+
+@pytest.mark.skipif(not (ROOT_DIR / "backend" / "Dockerfile").exists(), reason="not a repo checkout")
+def test_uvicorn_does_not_trust_forwarded_for():
+    """Otherwise uvicorn replaces the client address with a value the client can fake."""
+    assert "--no-proxy-headers" in (ROOT_DIR / "backend" / "Dockerfile").read_text()
