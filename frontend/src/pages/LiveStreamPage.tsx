@@ -8,16 +8,18 @@ import {
 import {
   cn, pct, CATEGORY_COLORS, URGENCY_COLORS, ENTITY_COLORS, SENTIMENT_COLORS,
 } from '../lib/utils';
-import { getMockPrediction } from '../mocks/predict';
+import { predictStreamTicket } from '../lib/api';
 import type { PredictionResponse } from '../types';
 
 /* ── Initial ticket seed pool ── */
 interface StreamTicket {
   id: string;
   timestamp: Date;
-  latencyMs: number;
+  latencyMs: number | null; // null when the prediction is simulated
   prediction: PredictionResponse;
 }
+
+type StreamResult = Awaited<ReturnType<typeof predictStreamTicket>>;
 
 const SEED_TEMPLATES = [
   {
@@ -256,53 +258,57 @@ export default function LiveStreamPage() {
   const [tickets, setTickets] = useState<StreamTicket[]>([]);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [speedMs, setSpeedMs] = useState<number>(3000);
-  const [totalProcessed, setTotalProcessed] = useState<number>(1042);
+  const [totalProcessed, setTotalProcessed] = useState<number>(0);
   const [selectedTicket, setSelectedTicket] = useState<StreamTicket | null>(null);
 
   const [search, setSearch] = useState<string>('');
   const [catFilter, setCatFilter] = useState<string>('ALL');
   const [urgFilter, setUrgFilter] = useState<string>('ALL');
 
-  const counterRef = useRef(150);
+  const [error, setError] = useState<string | null>(null);
 
-  const generateTicket = (): StreamTicket => {
-    counterRef.current += 1;
-    const templateIdx = Math.floor(Math.random() * SEED_TEMPLATES.length);
-    const template = SEED_TEMPLATES[templateIdx];
-    const pred = getMockPrediction(template.text);
-    const id = `TCK-${counterRef.current}`;
-
-    return {
-      id,
-      timestamp: new Date(),
-      latencyMs: Math.floor(25 + Math.random() * 22),
-      prediction: { ...pred, ticket_id: id },
-    };
-  };
-
-  useEffect(() => {
-    const initial = SEED_TEMPLATES.slice(0, 6).map((tpl, i) => {
-      const pred = getMockPrediction(tpl.text);
-      const id = `TCK-${100 + i}`;
-      return {
-        id,
-        timestamp: new Date(Date.now() - (6 - i) * 6000),
-        latencyMs: Math.floor(28 + Math.random() * 15),
-        prediction: { ...pred, ticket_id: id },
-      };
-    });
-    setTickets(initial.reverse());
-  }, []);
+  const counterRef = useRef(0);
+  // Each sample is sent to the API once per visit; later appearances reuse the real answer.
+  const answersRef = useRef(new Map<string, StreamResult>());
 
   useEffect(() => {
     if (!isPlaying) return;
-    const interval = setInterval(() => {
-      const next = generateTicket();
-      setTickets(prev => [next, ...prev.slice(0, 49)]);
-      setTotalProcessed(prev => prev + 1);
-    }, speedMs);
-    return () => clearInterval(interval);
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+
+    const step = async () => {
+      try {
+        const { text } = SEED_TEMPLATES[counterRef.current % SEED_TEMPLATES.length];
+        const result = answersRef.current.get(text) ?? await predictStreamTicket(text);
+        if (stopped) return;
+        // Simulated answers are not kept, so the page switches to real ones once the API is up.
+        if (result.latencyMs !== null) answersRef.current.set(text, result);
+        counterRef.current += 1;
+        const id = `DEMO-${String(counterRef.current).padStart(3, '0')}`;
+        const next: StreamTicket = {
+          id,
+          timestamp: new Date(),
+          latencyMs: result.latencyMs,
+          prediction: { ...result.prediction, ticket_id: id },
+        };
+        setTickets(prev => [next, ...prev.slice(0, 49)]);
+        setTotalProcessed(counterRef.current);
+        setError(null);
+      } catch (e: unknown) {
+        if (stopped) return;
+        setError(e instanceof Error ? e.message : 'Prediction failed.');
+      }
+      timer = setTimeout(step, speedMs);
+    };
+    step();
+
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, [isPlaying, speedMs]);
+
+  const simulated = tickets.length > 0 && tickets[0].latencyMs === null;
 
   const filteredTickets = useMemo(() => {
     return tickets.filter(t => {
@@ -319,14 +325,15 @@ export default function LiveStreamPage() {
   }, [tickets, search, catFilter, urgFilter]);
 
   const stats = useMemo(() => {
-    const avgLatency = Math.round(
-      tickets.reduce((acc, t) => acc + t.latencyMs, 0) / (tickets.length || 1)
-    );
+    const latencies = tickets.map(t => t.latencyMs).filter(ms => ms !== null);
+    const avgLatency = latencies.length
+      ? Math.round(latencies.reduce((acc, ms) => acc + ms, 0) / latencies.length)
+      : null;
     const catCounts: Record<string, number> = {};
     tickets.forEach(t => {
       catCounts[t.prediction.category] = (catCounts[t.prediction.category] || 0) + 1;
     });
-    let topCat = 'Billing';
+    let topCat = '—';
     let maxCount = 0;
     Object.entries(catCounts).forEach(([c, cnt]) => {
       if (cnt > maxCount) {
@@ -348,9 +355,9 @@ export default function LiveStreamPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <PageHeader
-          eyebrow="REAL-TIME EVENT BUS"
-          title="LIVE TICKET STREAM & INFERENCE MONITOR"
-          description="Continuous ingestion stream evaluated through the optimized high-speed TF-IDF triage pipeline."
+          eyebrow="DEMO REPLAY"
+          title="TICKET STREAM"
+          description="Ten sample tickets replayed on a timer, not real customer traffic. When the backend is up, the predictions come from the real model."
         />
 
         {/* Live Controls */}
@@ -379,6 +386,19 @@ export default function LiveStreamPage() {
         </div>
       </div>
 
+      {/* What the reader is looking at */}
+      {tickets.length > 0 && (
+        <p
+          role="status"
+          className={cn('font-body text-sm', simulated ? 'text-[#ff8c42]' : 'text-[#d4f53c]')}
+        >
+          {simulated
+            ? 'Simulated: the backend is offline, so these predictions are made-up demo data, not model output.'
+            : 'Real predictions from the API. Only the ticket arrivals are simulated.'}
+        </p>
+      )}
+      {error && <p role="alert" className="font-body text-sm text-[#ff8c42]">{error}</p>}
+
       {/* Stats Ticker */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-5">
         <Card className="p-6 space-y-2">
@@ -390,11 +410,13 @@ export default function LiveStreamPage() {
         </Card>
 
         <Card className="p-6 space-y-2">
-          <p className="font-mono text-[10px] uppercase tracking-widest text-[#888888]">// PIPELINE LATENCY</p>
+          <p className="font-mono text-[10px] uppercase tracking-widest text-[#888888]">// API ROUND TRIP</p>
           <p className="font-display text-4xl lg:text-5xl uppercase tracking-wider text-white">
-            {stats.avgLatency}<span className="text-xl ml-1 text-[#888888]">ms</span>
+            {stats.avgLatency === null ? '—' : (
+              <>{stats.avgLatency}<span className="text-xl ml-1 text-[#888888]">ms</span></>
+            )}
           </p>
-          <p className="font-mono text-[10px] text-[#555555] uppercase">TF-IDF DOT PRODUCT</p>
+          <p className="font-mono text-[10px] text-[#555555] uppercase">MEASURED IN YOUR BROWSER</p>
         </Card>
 
         <Card className="p-6 space-y-2">
@@ -464,7 +486,7 @@ export default function LiveStreamPage() {
 
         {filteredTickets.length === 0 ? (
           <EmptyState
-            title="NO MATCHING TICKETS IN STREAM"
+            title={tickets.length === 0 ? 'WAITING FOR THE FIRST PREDICTION' : 'NO MATCHING TICKETS IN STREAM'}
             description="Adjust search filters or wait for upcoming tickets in the feed."
             actionLabel="RESET FILTERS"
             onAction={() => {
@@ -499,7 +521,7 @@ export default function LiveStreamPage() {
                       <Badge color={catColor}>{t.prediction.category}</Badge>
                       <Badge color={urgColor}>{t.prediction.urgency}</Badge>
                       <span className="font-mono text-[10px] text-[#888888] bg-[#111111] border border-[#1a1a1a] px-2 py-0.5 rounded-full">
-                        {t.latencyMs}ms
+                        {t.latencyMs === null ? 'SIMULATED' : `${t.latencyMs}ms`}
                       </span>
                     </div>
 
