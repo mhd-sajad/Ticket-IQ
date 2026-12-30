@@ -30,14 +30,16 @@ graph TD
 
     ReviewQueue --> HITL[Human Reviewer / Agent Correction]
     HITL -->|POST /api/feedback| RetrainEngine[Active Retraining Pipeline]
-    RetrainEngine -->|Validate on Fixed Test Set| LiveHotSwap[Hot-Swap In-Memory Weights]
+    RetrainEngine -->|Admin token, checked on validation set| LiveHotSwap[Hot-Swap In-Memory Weights]
 ```
 
 ## Modular Directory Structure
 
 - **`backend/app/`**:
   - `main.py`: Application entry point, lifespan, CORS, limiter, router inclusions.
-  - `core/config.py`: Centralized environment configurations and path resolution.
+  - `core/config.py`: Centralized environment configurations and path resolution, including the review thresholds.
+  - `core/auth.py`: Admin token check for retraining.
+  - `core/rate_limit.py`: Rate limits per client address.
   - `core/database.py`: SQLite schema management, connection pooling, and startup seeding.
   - `api/routes/`: Distinct routers for `health`, `predict`, `insights`, `models`, `feedback`, `review`, and `tickets`.
   - `schemas/`: Strongly-typed Pydantic request and response models matching frontend TypeScript types.
@@ -56,6 +58,30 @@ graph TD
 - **`scripts/`**:
   - `smoke_test.py`: 20-ticket benchmark and memory assertion runner.
 
-## Screenshots
+## Runtime Artifacts
 
-Place application screenshots in `docs/screenshots/` for showcase documentation.
+Files the API loads from `backend/artifacts/`:
+
+| File | Content |
+|---|---|
+| `best_category_model.joblib` | Category classifier (TF-IDF + Logistic Regression, C=10) |
+| `best_urgency_model.joblib` | Urgency classifier (TF-IDF + Logistic Regression, C=5) |
+| `tfidf_vectorizer.joblib` | Fitted TF-IDF vectorizer |
+| `similarity_tfidf.npz` | Sparse TF-IDF matrix of the 16,622 training tickets |
+| `similarity_meta.json` | Text, category and cleaned reply for each of those tickets |
+| `cat_tfidf_svm.joblib`, `cat_tfidf_nb.joblib` | Comparison models for the Model Lab page |
+| `cat_tfidf_lr.joblib` | The adopted category model under its comparison name |
+| `metrics.json` | Evaluation results on the test split. `frontend/src/data/metrics.json` is a copy for offline use |
+
+## Offline Training
+
+`ml/src/` holds the scripts that produced these files. They overwrite the files in `backend/artifacts/`, so
+commit first. The order matters: `train_models.py` saves MiniLM models under the `best_*` names, which the API
+cannot run, and `compare_taxonomies.py` then replaces them with the TF-IDF models in use.
+
+```bash
+pip install -r backend/requirements.txt -r ml/requirements.txt
+python ml/src/train_models.py
+python ml/src/compare_taxonomies.py
+python ml/src/evaluate.py
+```
