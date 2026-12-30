@@ -5,7 +5,7 @@ import { useEffect, useState, useMemo } from 'react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
-import { fetchModels, predictWithModel } from '../lib/api';
+import { fetchModels, getApiMode, predictWithModel } from '../lib/api';
 import { cn, pct } from '../lib/utils';
 import { Card, PageHeader, LoadingState, ErrorState, Spinner } from '../components/ui';
 import type { ModelsResponse, ModelPredictResponse } from '../types';
@@ -349,6 +349,12 @@ export default function ModelLabPage() {
         title="NLP MODEL COMPARISON & ARCHITECTURAL METRICS"
         description="Comprehensive evaluation across 4-class Category and 3-class Urgency heads on deduplicated test data."
       />
+
+      {getApiMode() !== 'live' && (
+        <p role="status" className="font-body text-sm text-[#888888]">
+          The backend is offline. These are the real evaluation results, from a copy saved with this site.
+        </p>
+      )}
 
       {/* Model table */}
       <Card className="overflow-hidden p-0">
