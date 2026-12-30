@@ -156,15 +156,16 @@ export interface ReviewItem {
   predicted_urgency: string;
   corrected_category: string | null;
   corrected_urgency: string | null;
-  status: 'pending' | 'used_for_retraining';
+  status: 'pending' | 'reviewed' | 'used_for_retraining';
   created_at: string;
   confidence: number;
 }
 
 export interface RetrainResult {
-  status: string;
+  status: 'completed' | 'rejected';
   f1_before: number;
   f1_after: number;
+  message?: string;
 }
 
 // ─── Health ────────────────────────────────

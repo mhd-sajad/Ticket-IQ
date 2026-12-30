@@ -46,6 +46,7 @@ class SentimentResultSchema(BaseModel):
 
 class PredictRequest(BaseModel):
     text: str
+    store: bool = True  # False: predict only, keep the ticket out of Insights and the review queue
 
 
 class PredictionResponse(BaseModel):

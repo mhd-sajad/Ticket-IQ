@@ -53,7 +53,7 @@ def load_production_models():
     print("TicketIQ NLP models loaded successfully! (Memory-optimized runtime)", flush=True)
 
 
-def run_ticket_inference(text: str) -> Dict[str, any]:
+def run_ticket_inference(text: str, store: bool = True) -> Dict[str, any]:
     """Execute end-to-end triage prediction pipeline."""
     clean_input = text.strip()
     if not clean_input:
@@ -130,7 +130,8 @@ def run_ticket_inference(text: str) -> Dict[str, any]:
         "needs_review": needs_review,
         "created_at": created_at,
     }
-    insert_ticket(ticket_record)
+    if store:
+        insert_ticket(ticket_record)
 
     return {
         "category": category,

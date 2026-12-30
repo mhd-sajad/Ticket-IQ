@@ -223,19 +223,22 @@ function TryItBox({ models, bestModel }: { models: string[]; bestModel: string }
   const [text, setText] = useState('');
   const [model, setModel] = useState(models.find(m => !m.includes('MiniLM')) || models[0] || 'TF-IDF + Logistic Regression');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<{ selected: ModelPredictResponse; best: ModelPredictResponse } | null>(null);
 
   const handleTry = async () => {
     if (!text.trim()) return;
     setLoading(true);
+    setError(null);
+    setResults(null);
     try {
       const [selected, best] = await Promise.all([
         predictWithModel(model, text),
         predictWithModel(bestModel, text),
       ]);
       setResults({ selected, best });
-    } catch {
-      // silently handle
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Model test failed.');
     } finally {
       setLoading(false);
     }
@@ -293,6 +296,8 @@ function TryItBox({ models, bestModel }: { models: string[]; bestModel: string }
           </p>
         </div>
       </div>
+
+      {error && <p role="alert" className="font-body text-sm text-[#ff8c42]">{error}</p>}
 
       {results && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">

@@ -70,3 +70,12 @@ def test_api_flag_and_queue_always_agree(client, monkeypatch, category, urgency)
     data = client.post("/api/predict", json={"text": "The printer is broken"}).json()
     assert data["needs_review"] is needs_human_review(category, urgency)
     assert len(queued(data["ticket_id"])) == int(data["needs_review"])
+
+
+def test_predictions_with_store_off_are_not_saved(client):
+    data = client.post("/api/predict", json={"text": "The printer is broken", "store": False}).json()
+    conn = get_db_connection()
+    saved = conn.execute("SELECT COUNT(*) FROM tickets WHERE id = ?;", (data["ticket_id"],)).fetchone()[0]
+    conn.close()
+    assert saved == 0
+    assert queued(data["ticket_id"]) == []

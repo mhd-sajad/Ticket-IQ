@@ -13,4 +13,4 @@ router = APIRouter(tags=["predict"])
 @router.post("/api/predict", response_model=PredictionResponse)
 @limiter.limit(RATE_LIMIT_PREDICT)
 def predict_ticket(request: Request, body: PredictRequest):
-    return run_ticket_inference(body.text)
+    return run_ticket_inference(body.text, store=body.store)
