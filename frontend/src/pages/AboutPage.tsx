@@ -13,7 +13,7 @@ const NLP_TECHNIQUES = [
   { name: 'Regex Named Entities', desc: 'High-speed precompiled extraction for ORDER_ID, AMOUNT, ERROR_CODE, DATE, and EMAIL.' },
   { name: 'Sentiment Analysis', desc: 'Lexicon polarity scoring quantifying customer grievance and frustration intensity.' },
   { name: 'Topic Grouping', desc: 'Predefined keyword-rule clusters discovering recurring issues (trained NMF model planned).' },
-  { name: 'Active Learning Retrain', desc: 'Automated feedback ingestion retraining pipeline with test-set regression gates.' },
+  { name: 'Active Learning Retrain', desc: 'Feedback ingestion retraining, run by an admin. A new model goes live only if it does not get worse on validation data.' },
 ];
 
 const TECH_STACK = [
@@ -44,7 +44,7 @@ export default function AboutPage() {
           <ol className="list-decimal list-inside space-y-2.5 pl-2 text-white/90 font-mono text-xs">
             <li><strong className="text-[#d4f53c]">Preprocessing</strong> — Regex normalization, tokenization, stopword filtering with negation retention, and spaCy lemmatization.</li>
             <li><strong className="text-[#d4f53c]">TF-IDF Sparse Dot Product</strong> — Query vector transformed and multiplied against 16.6k training matrix ($16,622 \times 12,000$) in &lt; 2 ms.</li>
-            <li><strong className="text-[#d4f53c]">Dual-Head Classification</strong> — Calibrated Logistic Regression models predict 4-class Category (69.4% Acc, 0.588 F1) and 3-class Urgency (54.7% Acc, 0.531 F1).</li>
+            <li><strong className="text-[#d4f53c]">Dual-Head Classification</strong> — Logistic Regression models predict 4-class Category (69.4% Acc, 0.588 F1) and 3-class Urgency (54.7% Acc, 0.531 F1).</li>
             <li><strong className="text-[#d4f53c]">Confidence Gating</strong> — Tickets with Category &lt; 0.50 or Urgency &lt; 0.45 are routed to human reviewers, isolating high-error edge cases.</li>
             <li><strong className="text-[#d4f53c]">Entity Extraction</strong> — Precompiled regex extracts ORDER_ID, AMOUNT, ERROR_CODE, DATE, and EMAIL instantly without heavy NER models.</li>
             <li><strong className="text-[#d4f53c]">Resolution Recommendation</strong> — High-confidence matches ($\ge 0.50$) return cleaned past answers, while moderate matches ($0.40 - 0.50$) display a weak match badge.</li>
