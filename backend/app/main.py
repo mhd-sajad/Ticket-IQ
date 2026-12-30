@@ -18,6 +18,7 @@ from app.api.routes import (
     review_router,
     tickets_router,
 )
+from app.core.config import ALLOWED_ORIGINS
 from app.core.database import init_db
 from app.core.rate_limit import limiter
 from app.services.inference import load_production_models, models_store
@@ -49,10 +50,9 @@ app.add_middleware(SlowAPIMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-Admin-Token"],
 )
 
 # Register routes. They are added directly rather than with include_router(), which in

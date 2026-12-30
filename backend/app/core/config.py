@@ -43,3 +43,13 @@ SEED_CSV_PATH = DATA_DIR / "seed_tickets.csv"
 CRITICAL_THRESHOLD = 0.8924
 RATE_LIMIT_DEFAULT = "120/minute"
 RATE_LIMIT_PREDICT = "60/minute"
+
+# Websites allowed to call the API from a browser. Override with a comma-separated list.
+DEFAULT_ALLOWED_ORIGINS = "https://ticket-iq-bay.vercel.app,http://localhost:5173,http://127.0.0.1:5173"
+
+
+def parse_origins(value: str) -> list[str]:
+    return [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
+
+
+ALLOWED_ORIGINS = parse_origins(os.getenv("ALLOWED_ORIGINS") or DEFAULT_ALLOWED_ORIGINS)
