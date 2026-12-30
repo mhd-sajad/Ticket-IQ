@@ -17,8 +17,8 @@ import type {
 
 import { getMockPrediction } from '../mocks/predict';
 import { getMockInsights } from '../mocks/insights';
-import { getMockModels, getMockModelPredict } from '../mocks/models';
-import { getMockReviewQueue, getMockRetrainResult } from '../mocks/review';
+import { getSavedModels } from '../mocks/models';
+import { getMockReviewQueue } from '../mocks/review';
 import { startFirstCallTracking } from './serverStatus';
 
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
@@ -48,6 +48,26 @@ function setApiMode(mode: ApiMode) {
   }
 }
 
+/** An error response from the API. The message is safe to show to the user. */
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function errorMessage(status: number, body: string): string {
+  if (status === 429) return 'Too many requests. Please wait a minute and try again.';
+  try {
+    const detail = JSON.parse(body).detail;
+    if (typeof detail === 'string') return detail;
+  } catch {
+    // not JSON
+  }
+  return `API ${status}: ${body || 'request failed'}`;
+}
+
 function isNetworkError(err: unknown): boolean {
   if (err instanceof TypeError) return true;
   if (err instanceof Error) {
@@ -61,6 +81,10 @@ function isNetworkError(err: unknown): boolean {
   }
   return false;
 }
+
+const MODEL_TEST_OFFLINE = 'Model test unavailable: the backend is offline.';
+const FEEDBACK_OFFLINE = 'Correction not saved: the backend is offline.';
+const RETRAIN_OFFLINE = 'Retraining unavailable: the backend is offline.';
 
 /* ── helpers ── */
 async function delay(ms = 350): Promise<void> {
@@ -79,7 +103,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
-      throw new Error(`API ${res.status}: ${body || res.statusText}`);
+      throw new ApiError(res.status, errorMessage(res.status, body));
     }
     return (await res.json()) as T;
   } finally {
@@ -112,6 +136,30 @@ export async function predictTicket(text: string): Promise<PredictionResponse> {
   }
 }
 
+/**
+ * Prediction for the Live Stream page: real when the backend is up, otherwise marked
+ * as simulated. store: false keeps the replayed samples out of Insights and the queue.
+ */
+export async function predictStreamTicket(
+  text: string,
+): Promise<{ prediction: PredictionResponse; latencyMs: number | null }> {
+  if (!USE_MOCK) {
+    const start = performance.now();
+    try {
+      const prediction = await request<PredictionResponse>('/api/predict', {
+        method: 'POST',
+        body: JSON.stringify({ text, store: false }),
+      });
+      setApiMode('live');
+      return { prediction, latencyMs: Math.round(performance.now() - start) };
+    } catch (err) {
+      if (!isNetworkError(err)) throw err;
+      setApiMode('mock-fallback');
+    }
+  }
+  return { prediction: getMockPrediction(text), latencyMs: null };
+}
+
 export async function fetchInsights(): Promise<InsightsResponse> {
   if (USE_MOCK) {
     await delay(300);
@@ -135,7 +183,7 @@ export async function fetchInsights(): Promise<InsightsResponse> {
 export async function fetchModels(): Promise<ModelsResponse> {
   if (USE_MOCK) {
     await delay(300);
-    return getMockModels();
+    return getSavedModels();
   }
   try {
     const res = await request<ModelsResponse>('/api/models');
@@ -144,19 +192,16 @@ export async function fetchModels(): Promise<ModelsResponse> {
   } catch (err) {
     if (isNetworkError(err)) {
       setApiMode('mock-fallback');
-      console.warn(`[TicketIQ API] Backend unreachable at ${BASE_URL || window.location.origin}. Using mock model lab.`);
+      console.warn(`[TicketIQ API] Backend unreachable at ${BASE_URL || window.location.origin}. Using the saved copy of the evaluation results.`);
       await delay(200);
-      return getMockModels();
+      return getSavedModels();
     }
     throw err;
   }
 }
 
 export async function predictWithModel(model: string, text: string): Promise<ModelPredictResponse> {
-  if (USE_MOCK) {
-    await delay(400);
-    return getMockModelPredict(model, text);
-  }
+  if (USE_MOCK) throw new Error(MODEL_TEST_OFFLINE);
   try {
     const res = await request<ModelPredictResponse>('/api/models/predict', {
       method: 'POST',
@@ -167,19 +212,15 @@ export async function predictWithModel(model: string, text: string): Promise<Mod
   } catch (err) {
     if (isNetworkError(err)) {
       setApiMode('mock-fallback');
-      console.warn(`[TicketIQ API] Backend unreachable. Using mock model prediction.`);
-      await delay(300);
-      return getMockModelPredict(model, text);
+      throw new Error(MODEL_TEST_OFFLINE, { cause: err });
     }
     throw err;
   }
 }
 
+/** Never simulated: the page must not say a correction was recorded when it was not. */
 export async function submitFeedback(payload: FeedbackPayload): Promise<{ status: string }> {
-  if (USE_MOCK) {
-    await delay(200);
-    return { status: 'ok' };
-  }
+  if (USE_MOCK) throw new Error(FEEDBACK_OFFLINE);
   try {
     const res = await request<{ status: string }>('/api/feedback', {
       method: 'POST',
@@ -190,9 +231,7 @@ export async function submitFeedback(payload: FeedbackPayload): Promise<{ status
   } catch (err) {
     if (isNetworkError(err)) {
       setApiMode('mock-fallback');
-      console.warn(`[TicketIQ API] Backend unreachable. Simulated feedback received.`);
-      await delay(200);
-      return { status: 'ok' };
+      throw new Error(FEEDBACK_OFFLINE, { cause: err });
     }
     throw err;
   }
@@ -227,7 +266,7 @@ export async function addToReviewQueue(ticket: {
 }): Promise<{ status: string; id: string }> {
   if (USE_MOCK) {
     await delay(200);
-    return { status: 'added', id: `RV-${ticket.ticket_id.slice(-4)}` };
+    return { status: 'added', id: `RV-${ticket.ticket_id}` };
   }
   try {
     const res = await request<{ status: string; id: string }>('/api/review/add', {
@@ -241,27 +280,26 @@ export async function addToReviewQueue(ticket: {
       setApiMode('mock-fallback');
       console.warn(`[TicketIQ API] Backend unreachable. Simulated review item added.`);
       await delay(200);
-      return { status: 'added', id: `RV-${ticket.ticket_id.slice(-4)}` };
+      return { status: 'added', id: `RV-${ticket.ticket_id}` };
     }
     throw err;
   }
 }
 
-export async function triggerRetrain(): Promise<RetrainResult> {
-  if (USE_MOCK) {
-    await delay(2500);
-    return getMockRetrainResult();
-  }
+/** Never simulated: a made-up retraining result would show invented scores. */
+export async function triggerRetrain(adminToken: string): Promise<RetrainResult> {
+  if (USE_MOCK) throw new Error(RETRAIN_OFFLINE);
   try {
-    const res = await request<RetrainResult>('/api/retrain', { method: 'POST' });
+    const res = await request<RetrainResult>('/api/retrain', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+    });
     setApiMode('live');
     return res;
   } catch (err) {
     if (isNetworkError(err)) {
       setApiMode('mock-fallback');
-      console.warn(`[TicketIQ API] Backend unreachable. Simulating retrain result.`);
-      await delay(2000);
-      return getMockRetrainResult();
+      throw new Error(RETRAIN_OFFLINE, { cause: err });
     }
     throw err;
   }

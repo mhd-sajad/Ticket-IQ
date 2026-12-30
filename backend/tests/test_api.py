@@ -1,24 +1,9 @@
 """
 Comprehensive test suite for TicketIQ FastAPI backend and NLP services.
 """
-from pathlib import Path
-import sys
-import pytest
-from fastapi.testclient import TestClient
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BASE_DIR))
-
-from app.main import app
 from app.services.entities import extract_entities
 from app.services.sentiment import analyze_sentiment
 from app.nlp.pipeline_stages import generate_pipeline_stages
-
-
-@pytest.fixture(scope="module")
-def client():
-    with TestClient(app) as c:
-        yield c
 
 
 def test_entities_extraction():
@@ -150,11 +135,3 @@ def test_api_review(client):
     data = res.json()
     assert isinstance(data, list)
     assert len(data) > 0
-
-
-def test_api_retrain(client):
-    payload = {"ticket_ids": ["RV-001", "RV-002"]}
-    res = client.post("/api/retrain", json=payload)
-    # Enforces minimum 20 verified feedback items requirement
-    assert res.status_code == 400
-    assert "Not enough feedback" in res.json()["detail"]

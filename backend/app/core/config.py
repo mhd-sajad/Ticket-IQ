@@ -1,6 +1,7 @@
 """
 Configuration settings and paths for TicketIQ.
 """
+import os
 from pathlib import Path
 
 # Path resolution:
@@ -25,15 +26,41 @@ elif (BACKEND_DIR / "data" / "processed").exists():
 else:
     DATA_DIR = Path("/app/data/processed")
 
-# SQLite Database path
-if (ROOT_DIR / "data").exists():
+# SQLite Database path (TICKETIQ_DB_PATH overrides it, e.g. for tests)
+if os.getenv("TICKETIQ_DB_PATH"):
+    DB_PATH = Path(os.environ["TICKETIQ_DB_PATH"])
+elif (ROOT_DIR / "data").exists():
     DB_PATH = ROOT_DIR / "data" / "ticketiq.db"
 elif (BACKEND_DIR / "data").exists():
     DB_PATH = BACKEND_DIR / "data" / "ticketiq.db"
 else:
     DB_PATH = Path("/app/data/ticketiq.db")
 
+# VADER lexicon that ships with the repo, so no NLTK download or NLTK_DATA is needed
+NLTK_DATA_DIR = BACKEND_DIR / "nltk_data"
+
 SEED_CSV_PATH = DATA_DIR / "seed_tickets.csv"
 CRITICAL_THRESHOLD = 0.8924
+
+# A ticket goes to human review when either confidence is below its threshold.
+CATEGORY_REVIEW_THRESHOLD = 0.50
+URGENCY_REVIEW_THRESHOLD = 0.45
+
+
+def needs_human_review(category_confidence: float, urgency_confidence: float) -> bool:
+    """The only place this rule is defined. Pass unrounded confidences."""
+    return category_confidence < CATEGORY_REVIEW_THRESHOLD or urgency_confidence < URGENCY_REVIEW_THRESHOLD
+
+
 RATE_LIMIT_DEFAULT = "120/minute"
 RATE_LIMIT_PREDICT = "60/minute"
+
+# Websites allowed to call the API from a browser. Override with a comma-separated list.
+DEFAULT_ALLOWED_ORIGINS = "https://ticket-iq-bay.vercel.app,http://localhost:5173,http://127.0.0.1:5173"
+
+
+def parse_origins(value: str) -> list[str]:
+    return [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
+
+
+ALLOWED_ORIGINS = parse_origins(os.getenv("ALLOWED_ORIGINS") or DEFAULT_ALLOWED_ORIGINS)

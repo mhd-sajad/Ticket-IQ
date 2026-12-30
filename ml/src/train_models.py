@@ -7,7 +7,7 @@ Features:
 - Uses validation set (val.csv) to tune C for LR and SVM, and compares TF-IDF word vs word+char n-grams.
 - Trains 5 model families + DummyClassifier baseline for Category and Urgency:
     1. TF-IDF + Logistic Regression
-    2. TF-IDF + Linear SVM (Calibrated)
+    2. TF-IDF + Linear SVM (wrapped in CalibratedClassifierCV to get probabilities)
     3. TF-IDF + Naive Bayes (MultinomialNB)
     4. MiniLM Embeddings + Logistic Regression
     5. MiniLM Embeddings + Linear SVM

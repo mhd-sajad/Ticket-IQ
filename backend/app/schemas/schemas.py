@@ -3,7 +3,7 @@ Pydantic v2 schemas for TicketIQ API.
 Strictly matching frontend TypeScript interfaces in frontend/src/types/index.ts.
 """
 from typing import List, Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class EntitySchema(BaseModel):
@@ -46,6 +46,7 @@ class SentimentResultSchema(BaseModel):
 
 class PredictRequest(BaseModel):
     text: str
+    store: bool = True  # False: predict only, keep the ticket out of Insights and the review queue
 
 
 class PredictionResponse(BaseModel):
@@ -75,9 +76,18 @@ class ModelPredictResponse(BaseModel):
 
 class FeedbackRequest(BaseModel):
     ticket_id: str
-    actual_category: Optional[str] = None
-    actual_urgency: Optional[str] = None
+    actual_category: Optional[
+        Literal["Technical", "Customer Service", "Billing and Payments", "Returns and Exchanges"]
+    ] = None
+    actual_urgency: Optional[Literal["Low", "Medium", "High", "Critical"]] = None
     notes: Optional[str] = None
+
+    @model_validator(mode="after")
+    def has_a_correction(self):
+        # Without this, a wrong field name would be ignored and an empty correction saved
+        if self.actual_category is None and self.actual_urgency is None:
+            raise ValueError("Send actual_category, actual_urgency or both.")
+        return self
 
 
 class FeedbackResponse(BaseModel):

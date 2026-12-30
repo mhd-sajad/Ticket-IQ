@@ -5,7 +5,7 @@ import { useEffect, useState, useMemo } from 'react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
-import { fetchModels, predictWithModel } from '../lib/api';
+import { fetchModels, getApiMode, predictWithModel } from '../lib/api';
 import { cn, pct } from '../lib/utils';
 import { Card, PageHeader, LoadingState, ErrorState, Spinner } from '../components/ui';
 import type { ModelsResponse, ModelPredictResponse } from '../types';
@@ -223,19 +223,22 @@ function TryItBox({ models, bestModel }: { models: string[]; bestModel: string }
   const [text, setText] = useState('');
   const [model, setModel] = useState(models.find(m => !m.includes('MiniLM')) || models[0] || 'TF-IDF + Logistic Regression');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<{ selected: ModelPredictResponse; best: ModelPredictResponse } | null>(null);
 
   const handleTry = async () => {
     if (!text.trim()) return;
     setLoading(true);
+    setError(null);
+    setResults(null);
     try {
       const [selected, best] = await Promise.all([
         predictWithModel(model, text),
         predictWithModel(bestModel, text),
       ]);
       setResults({ selected, best });
-    } catch {
-      // silently handle
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Model test failed.');
     } finally {
       setLoading(false);
     }
@@ -294,6 +297,8 @@ function TryItBox({ models, bestModel }: { models: string[]; bestModel: string }
         </div>
       </div>
 
+      {error && <p role="alert" className="font-body text-sm text-[#ff8c42]">{error}</p>}
+
       {results && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
           <div className="rounded-2xl border border-[#1a1a1a] bg-[#050505] p-5 space-y-2">
@@ -344,6 +349,12 @@ export default function ModelLabPage() {
         title="NLP MODEL COMPARISON & ARCHITECTURAL METRICS"
         description="Comprehensive evaluation across 4-class Category and 3-class Urgency heads on deduplicated test data."
       />
+
+      {getApiMode() !== 'live' && (
+        <p role="status" className="font-body text-sm text-[#888888]">
+          The backend is offline. These are the real evaluation results, from a copy saved with this site.
+        </p>
+      )}
 
       {/* Model table */}
       <Card className="overflow-hidden p-0">

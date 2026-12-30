@@ -24,7 +24,7 @@ COPY --chown=user:user backend/nltk_data/ /home/user/nltk_data/
 # Copy application code and runtime files
 COPY --chown=user:user backend/app/ ./app/
 COPY --chown=user:user backend/tests/ ./tests/
-COPY --chown=user:user data/processed/seed_tickets.csv data/processed/train.csv data/processed/test.csv ./data/processed/
+COPY --chown=user:user data/processed/seed_tickets.csv data/processed/train.csv data/processed/val.csv ./data/processed/
 
 # Copy only runtime artifacts
 COPY --chown=user:user backend/artifacts/best_category_model.joblib \
@@ -40,4 +40,6 @@ COPY --chown=user:user backend/artifacts/best_category_model.joblib \
 
 EXPOSE 7860
 
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}"]
+# --no-proxy-headers: uvicorn must not take the client address from X-Forwarded-For,
+# which a client can fake. app/core/rate_limit.py works out the real client instead.
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860} --no-proxy-headers"]

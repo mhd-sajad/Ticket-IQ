@@ -1,7 +1,7 @@
 /* ──────────────────────────────────────────
-   Mock data – Review Queue & Retrain
+   Mock data – Review Queue
    ────────────────────────────────────────── */
-import type { ReviewItem, RetrainResult } from '../types';
+import type { ReviewItem } from '../types';
 
 export function getMockReviewQueue(): ReviewItem[] {
   return [
@@ -116,12 +116,4 @@ export function getMockReviewQueue(): ReviewItem[] {
       confidence: 0.44,
     },
   ];
-}
-
-export function getMockRetrainResult(): RetrainResult {
-  return {
-    status: 'completed',
-    f1_before: 0.906,
-    f1_after: 0.918,
-  };
 }

@@ -15,6 +15,8 @@ export default function ReviewQueuePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retraining, setRetraining] = useState(false);
+  const [retrainError, setRetrainError] = useState<string | null>(null);
+  const [adminToken, setAdminToken] = useState('');
   const [retrainResult, setRetrainResult] = useState<RetrainResult | null>(null);
   const [filter, setFilter] = useState<'all' | 'pending' | 'used_for_retraining'>('all');
 
@@ -28,16 +30,20 @@ export default function ReviewQueuePage() {
   const handleRetrain = async () => {
     setRetraining(true);
     setRetrainResult(null);
+    setRetrainError(null);
     try {
-      const result = await triggerRetrain();
+      const result = await triggerRetrain(adminToken.trim());
       setRetrainResult(result);
       fetchReviewQueue().then(setItems);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Retrain failed');
+      setRetrainError(e instanceof Error ? e.message : 'Retraining failed.');
     } finally {
       setRetraining(false);
     }
   };
+
+  const accepted = retrainResult?.status === 'completed';
+  const f1Change = retrainResult ? (retrainResult.f1_after - retrainResult.f1_before) * 100 : 0;
 
   const filtered = filter === 'all' ? items : items.filter(i => i.status === filter);
 
@@ -75,8 +81,24 @@ export default function ReviewQueuePage() {
           ))}
         </div>
 
+        <form
+          className="flex flex-wrap items-center gap-3"
+          onSubmit={e => {
+            e.preventDefault();
+            handleRetrain();
+          }}
+        >
+        <input
+          type="password"
+          value={adminToken}
+          onChange={e => setAdminToken(e.target.value)}
+          placeholder="Admin token"
+          aria-label="Admin token for retraining"
+          autoComplete="off"
+          className="rounded-xl border border-[#1a1a1a] bg-[#000000] px-3.5 py-2 font-mono text-xs text-white placeholder:text-[#888888] focus:outline-none focus:border-[#d4f53c]"
+        />
         <button
-          onClick={handleRetrain}
+          type="submit"
           disabled={retraining}
           className="btn-lime !text-xs !py-2.5 !px-5"
         >
@@ -90,35 +112,43 @@ export default function ReviewQueuePage() {
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
-              TRIGGER PRODUCTION RETRAIN →
+              RETRAIN MODEL (ADMIN) →
             </>
           )}
         </button>
+        </form>
       </div>
+
+      {/* Retrain refused or failed */}
+      {retrainError && (
+        <Card className="p-5 border-l-4 border-l-[#ff8c42] bg-[#ff8c42]/5">
+          <p role="alert" className="font-body text-sm text-white">{retrainError}</p>
+          <p className="font-body text-xs text-[#888888] mt-1">
+            Retraining changes the live model, so only the site admin can run it. The model was not changed.
+          </p>
+        </Card>
+      )}
 
       {/* Retrain result */}
       {retrainResult && (
-        <Card className="p-6 border-l-4 border-l-[#d4f53c] bg-[#d4f53c]/5">
-          <div className="flex items-center gap-4 flex-wrap">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#d4f53c] text-black">
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <div>
-              <p className="font-display text-2xl uppercase tracking-wider text-white">
-                RETRAINING {retrainResult.status.toUpperCase()}!
-              </p>
-              <p className="font-mono text-xs text-[#888888] mt-1">
-                F1 SCORE: <span className="text-white">{pct(retrainResult.f1_before)}</span>
-                <span className="mx-2 text-[#555555]">→</span>
-                <span className="text-[#d4f53c] font-bold">{pct(retrainResult.f1_after)}</span>
-                <span className="ml-2 text-[#d4f53c] font-bold">
-                  (+{((retrainResult.f1_after - retrainResult.f1_before) * 100).toFixed(1)} pp)
-                </span>
-              </p>
-            </div>
-          </div>
+        <Card
+          className={cn(
+            'p-6 border-l-4',
+            accepted ? 'border-l-[#d4f53c] bg-[#d4f53c]/5' : 'border-l-[#ff8c42] bg-[#ff8c42]/5',
+          )}
+        >
+          <p role="status" className="font-display text-2xl uppercase tracking-wider text-white">
+            {accepted ? 'NEW MODEL IS LIVE' : 'NEW MODEL REJECTED'}
+          </p>
+          <p className="font-body text-sm text-[#888888] mt-1">{retrainResult.message}</p>
+          <p className="font-mono text-xs text-[#888888] mt-2">
+            MACRO F1 ON VALIDATION DATA: <span className="text-white">{pct(retrainResult.f1_before)}</span>
+            <span className="mx-2 text-[#555555]">→</span>
+            <span className="text-white">{pct(retrainResult.f1_after)}</span>
+            <span className="ml-2">
+              ({f1Change >= 0 ? '+' : ''}{f1Change.toFixed(1)} pp)
+            </span>
+          </p>
         </Card>
       )}
 
@@ -179,7 +209,7 @@ export default function ReviewQueuePage() {
                       <Badge
                         color={item.status === 'pending' ? '#ff8c42' : '#d4f53c'}
                       >
-                        {item.status === 'used_for_retraining' ? 'RETRAINED' : 'PENDING'}
+                        {item.status === 'used_for_retraining' ? 'RETRAINED' : item.status.toUpperCase()}
                       </Badge>
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap font-mono text-[11px] text-[#555555]">

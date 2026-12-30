@@ -2,7 +2,7 @@
 Production NLP Inference Service for TicketIQ.
 Handles:
 - Loading and caching production models
-- Category and urgency classification with confidence calibration
+- Category and urgency classification with confidence scores (not calibrated: they run too high)
 - Critical urgency threshold escalation
 - Single model architecture testing in Model Lab
 """
@@ -14,7 +14,7 @@ import joblib
 import numpy as np
 from fastapi import HTTPException
 
-from app.core.config import ARTIFACTS_DIR, CRITICAL_THRESHOLD
+from app.core.config import ARTIFACTS_DIR, CRITICAL_THRESHOLD, needs_human_review
 from app.core.database import insert_ticket
 from app.nlp.pipeline_stages import generate_pipeline_stages
 from app.services.entities import extract_entities
@@ -53,7 +53,7 @@ def load_production_models():
     print("TicketIQ NLP models loaded successfully! (Memory-optimized runtime)", flush=True)
 
 
-def run_ticket_inference(text: str) -> Dict[str, any]:
+def run_ticket_inference(text: str, store: bool = True) -> Dict[str, any]:
     """Execute end-to-end triage prediction pipeline."""
     clean_input = text.strip()
     if not clean_input:
@@ -107,8 +107,8 @@ def run_ticket_inference(text: str) -> Dict[str, any]:
     else:
         suggested_resolution = None
 
-    # 8. Low-Confidence Routing Gate (cat < 0.50 or urg < 0.45)
-    needs_review = bool(category_confidence < 0.50 or urgency_confidence < 0.45)
+    # 8. Low-Confidence Routing Gate. Uses the unrounded values: 0.496 is below 0.50
+    needs_review = needs_human_review(float(cat_probs[cat_pred_idx]), float(urg_probs[urg_pred_idx]))
 
     # 9. Pipeline Stages
     pipeline = generate_pipeline_stages(clean_input)
@@ -130,7 +130,8 @@ def run_ticket_inference(text: str) -> Dict[str, any]:
         "needs_review": needs_review,
         "created_at": created_at,
     }
-    insert_ticket(ticket_record)
+    if store:
+        insert_ticket(ticket_record)
 
     return {
         "category": category,

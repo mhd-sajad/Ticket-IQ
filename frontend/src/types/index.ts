@@ -142,10 +142,8 @@ export interface ModelPredictResponse {
 // ─── Feedback ──────────────────────────────
 export interface FeedbackPayload {
   ticket_id: string;
-  text: string;
-  predicted_category: string;
-  correct_category: string;
-  correct_urgency: string;
+  actual_category: string;
+  actual_urgency: string;
 }
 
 // ─── Review Queue ──────────────────────────
@@ -156,15 +154,16 @@ export interface ReviewItem {
   predicted_urgency: string;
   corrected_category: string | null;
   corrected_urgency: string | null;
-  status: 'pending' | 'used_for_retraining';
+  status: 'pending' | 'reviewed' | 'used_for_retraining';
   created_at: string;
   confidence: number;
 }
 
 export interface RetrainResult {
-  status: string;
+  status: 'completed' | 'rejected';
   f1_before: number;
   f1_after: number;
+  message?: string;
 }
 
 // ─── Health ────────────────────────────────

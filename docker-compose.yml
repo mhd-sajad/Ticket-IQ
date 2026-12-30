@@ -9,6 +9,8 @@ services:
     environment:
       - PORT=7860
       - PYTHONUNBUFFERED=1
+      # Retraining stays off unless ADMIN_TOKEN is set in your shell or a .env file
+      - ADMIN_TOKEN=${ADMIN_TOKEN:-}
     volumes:
       - ./data:/app/data
     restart: unless-stopped
