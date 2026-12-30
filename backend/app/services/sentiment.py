@@ -5,7 +5,14 @@ Returns:
 - score: confidence/intensity float [0.0, 1.0]
 """
 from typing import Dict
+
+import nltk
 from nltk.sentiment.vader import SentimentIntensityAnalyzer
+
+from app.core.config import NLTK_DATA_DIR
+
+if str(NLTK_DATA_DIR) not in nltk.data.path:
+    nltk.data.path.insert(0, str(NLTK_DATA_DIR))
 
 _analyzer = None
 

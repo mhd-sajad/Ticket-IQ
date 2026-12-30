@@ -1,6 +1,7 @@
 """
 Configuration settings and paths for TicketIQ.
 """
+import os
 from pathlib import Path
 
 # Path resolution:
@@ -25,13 +26,18 @@ elif (BACKEND_DIR / "data" / "processed").exists():
 else:
     DATA_DIR = Path("/app/data/processed")
 
-# SQLite Database path
-if (ROOT_DIR / "data").exists():
+# SQLite Database path (TICKETIQ_DB_PATH overrides it, e.g. for tests)
+if os.getenv("TICKETIQ_DB_PATH"):
+    DB_PATH = Path(os.environ["TICKETIQ_DB_PATH"])
+elif (ROOT_DIR / "data").exists():
     DB_PATH = ROOT_DIR / "data" / "ticketiq.db"
 elif (BACKEND_DIR / "data").exists():
     DB_PATH = BACKEND_DIR / "data" / "ticketiq.db"
 else:
     DB_PATH = Path("/app/data/ticketiq.db")
+
+# VADER lexicon that ships with the repo, so no NLTK download or NLTK_DATA is needed
+NLTK_DATA_DIR = BACKEND_DIR / "nltk_data"
 
 SEED_CSV_PATH = DATA_DIR / "seed_tickets.csv"
 CRITICAL_THRESHOLD = 0.8924
