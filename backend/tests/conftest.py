@@ -18,7 +18,13 @@ os.environ["TICKETIQ_DB_PATH"] = str(Path(_tmp_dir.name) / "test.db")
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app.core.rate_limit import limiter  # noqa: E402
 from app.main import app  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limits():
+    limiter.reset()
 
 
 @pytest.fixture(scope="session")

@@ -5,9 +5,9 @@ Modularized architecture using routers and services.
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
+from slowapi.middleware import SlowAPIMiddleware
 
 from app.api.routes import (
     feedback_router,
@@ -18,11 +18,9 @@ from app.api.routes import (
     review_router,
     tickets_router,
 )
-from app.core.config import RATE_LIMIT_DEFAULT
 from app.core.database import init_db
+from app.core.rate_limit import limiter
 from app.services.inference import load_production_models, models_store
-
-limiter = Limiter(key_func=get_remote_address, default_limits=[RATE_LIMIT_DEFAULT])
 
 
 @asynccontextmanager
@@ -46,6 +44,8 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+# Added before CORS so that CORS wraps it and the browser can read a 429 response.
+app.add_middleware(SlowAPIMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -55,11 +55,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Register routes
-app.include_router(health_router)
-app.include_router(predict_router)
-app.include_router(insights_router)
-app.include_router(models_router)
-app.include_router(feedback_router)
-app.include_router(review_router)
-app.include_router(tickets_router)
+# Register routes. They are added directly rather than with include_router(), which in
+# this FastAPI version nests them where SlowAPIMiddleware cannot find them, and it then
+# silently skips the default limit. tests/test_rate_limit.py guards this.
+for router in (
+    health_router,
+    predict_router,
+    insights_router,
+    models_router,
+    feedback_router,
+    review_router,
+    tickets_router,
+):
+    app.router.routes.extend(router.routes)

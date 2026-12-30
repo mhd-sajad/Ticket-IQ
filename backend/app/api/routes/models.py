@@ -3,7 +3,8 @@ Model benchmark comparison and single architecture prediction route.
 """
 import json
 from fastapi import APIRouter, HTTPException, Request
-from app.core.config import ARTIFACTS_DIR
+from app.core.config import ARTIFACTS_DIR, RATE_LIMIT_PREDICT
+from app.core.rate_limit import limiter
 from app.schemas import ModelPredictRequest, ModelPredictResponse
 from app.services.inference import run_model_architecture_predict
 
@@ -28,5 +29,6 @@ def get_models_comparison():
 
 
 @router.post("/api/models/predict", response_model=ModelPredictResponse)
+@limiter.limit(RATE_LIMIT_PREDICT)
 def model_predict(request: Request, body: ModelPredictRequest):
     return run_model_architecture_predict(body.model, body.text)
