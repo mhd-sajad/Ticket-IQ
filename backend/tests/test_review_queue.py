@@ -1,7 +1,12 @@
 """
 Review queue: no lost tickets, and one confidence rule.
 """
+import numpy as np
+import pytest
+
+from app.core.config import needs_human_review
 from app.core.database import get_db_connection
+from app.services.inference import models_store
 
 
 def queued(ticket_id):
@@ -33,3 +38,35 @@ def test_adding_the_same_ticket_twice_keeps_one_row(client):
     first, second = add(client, "TK-SAME01"), add(client, "TK-SAME01")
     assert second == {"status": "exists", "id": first["id"]}
     assert len(queued("TK-SAME01")) == 1
+
+
+@pytest.mark.parametrize("category, urgency, expected", [
+    (0.50, 0.45, False),
+    (0.49, 0.90, True),
+    (0.90, 0.44, True),
+    (0.55, 0.50, False),  # below the old 0.60 rule in database.py
+])
+def test_review_rule(category, urgency, expected):
+    assert needs_human_review(category, urgency) is expected
+
+
+class FakeModel:
+    """Predicts its first class with a fixed confidence."""
+
+    def __init__(self, classes, confidence):
+        self.classes_ = np.array(classes)
+        rest = (1 - confidence) / (len(classes) - 1)
+        self.probs = np.array([[confidence] + [rest] * (len(classes) - 1)])
+
+    def predict_proba(self, X):
+        return self.probs
+
+
+@pytest.mark.parametrize("category, urgency", [(0.55, 0.50), (0.496, 0.90), (0.90, 0.44)])
+def test_api_flag_and_queue_always_agree(client, monkeypatch, category, urgency):
+    labels = ["Technical", "Customer Service", "Billing and Payments", "Returns and Exchanges"]
+    monkeypatch.setitem(models_store, "cat_model", FakeModel(labels, category))
+    monkeypatch.setitem(models_store, "urg_model", FakeModel(["Low", "Medium", "High"], urgency))
+    data = client.post("/api/predict", json={"text": "The printer is broken"}).json()
+    assert data["needs_review"] is needs_human_review(category, urgency)
+    assert len(queued(data["ticket_id"])) == int(data["needs_review"])

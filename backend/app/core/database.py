@@ -174,16 +174,14 @@ def insert_ticket(ticket_data: Dict[str, any]):
         ticket_data["created_at"],
     ))
 
-    # If low confidence (< 0.60), flag for review queue
-    min_conf = min(ticket_data["category_confidence"], ticket_data["urgency_confidence"])
-    if min_conf < 0.60:
+    if ticket_data["needs_review"]:
         add_review_item(
             conn,
             ticket_id=ticket_data["id"],
             text=ticket_data["text"],
             category=ticket_data["category"],
             urgency=ticket_data["urgency"],
-            confidence=min_conf,
+            confidence=min(ticket_data["category_confidence"], ticket_data["urgency_confidence"]),
             created_at=ticket_data["created_at"],
         )
 

@@ -41,6 +41,17 @@ NLTK_DATA_DIR = BACKEND_DIR / "nltk_data"
 
 SEED_CSV_PATH = DATA_DIR / "seed_tickets.csv"
 CRITICAL_THRESHOLD = 0.8924
+
+# A ticket goes to human review when either confidence is below its threshold.
+CATEGORY_REVIEW_THRESHOLD = 0.50
+URGENCY_REVIEW_THRESHOLD = 0.45
+
+
+def needs_human_review(category_confidence: float, urgency_confidence: float) -> bool:
+    """The only place this rule is defined. Pass unrounded confidences."""
+    return category_confidence < CATEGORY_REVIEW_THRESHOLD or urgency_confidence < URGENCY_REVIEW_THRESHOLD
+
+
 RATE_LIMIT_DEFAULT = "120/minute"
 RATE_LIMIT_PREDICT = "60/minute"
 
